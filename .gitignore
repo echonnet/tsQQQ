@@ -1,0 +1,20 @@
+# Historical source data, derived features, signal Parquet and generated results stay local.
+/data/
+/results/
+/logs/
+
+# Local environments, caches and temporary files.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+tmp/
+
+# Local credentials and environment files.
+.env
+.env.*
+*.pem
+*.key

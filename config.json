@@ -1,0 +1,56 @@
+{
+  "data": {
+    "start_date": "2018-11-27",
+    "end_date": "2026-12-02",
+    "timezone": "America/New_York",
+    "futu_adjustment": "NONE",
+    "extended_hours": false,
+    "symbols": {
+      "signal": "US.QQQ",
+      "bullish_execution": "US.TQQQ",
+      "bearish_execution": "US.SQQQ"
+    }
+  },
+  "strategy": {
+    "opening_range_minutes": 30,
+    "first_entry_time": "10:00",
+    "last_entry_time": "15:30",
+    "pivot_left": 2,
+    "pivot_right": 2,
+    "atr_period_5m": 14,
+    "displacement_body_atr": 1.0,
+    "displacement_close_location": 0.70,
+    "fvg_expiry_5m_bars": 12,
+    "stop_atr_multiple": 1.0,
+    "minimum_stop_pct": 0.003,
+    "target_r_multiple": 2.0,
+    "max_trades_per_day": 2,
+    "initial_capital_usd": 200.0,
+    "risk_per_trade_usd": 1.0,
+    "daily_loss_limit_usd": 2.0
+  },
+  "costs": {
+    "base": {
+      "spread_bps_per_side": 5.0,
+      "slippage_bps_per_side": 3.0,
+      "fees_bps_per_side": 1.0,
+      "fixed_fee_per_order_usd": 0.0
+    },
+    "fixed_fee_stress": {
+      "spread_bps_per_side": 5.0,
+      "slippage_bps_per_side": 3.0,
+      "fees_bps_per_side": 1.0,
+      "fixed_fee_per_order_usd": 0.99
+    },
+    "note": "Base is a conservative variable-friction proxy, not a verified Futu account fee schedule. Fixed-fee stress adds USD 0.99 per order solely as a sensitivity; it is not an assertion about the user's actual fees."
+  },
+  "validation": {
+    "train_fraction": 0.60,
+    "validation_fraction": 0.20,
+    "out_of_sample_fraction": 0.20,
+    "bootstrap_replicates": 5000,
+    "bootstrap_seed": 42,
+    "minimum_oos_trades_for_preliminary_review": 200,
+    "target_profit_factor": 1.20
+  }
+}
