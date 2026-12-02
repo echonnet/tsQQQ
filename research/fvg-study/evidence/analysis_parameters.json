@@ -1,0 +1,21 @@
+{
+  "baseline_commit": "30498e654bbdc2705355f81ab4f92332c0ba4884",
+  "pivot_left": 2,
+  "right_variants": [
+    2,
+    1,
+    0
+  ],
+  "train_high_vol_quantile": 0.6666666666666666,
+  "train_high_vol_threshold": 0.0018291699819690367,
+  "train_high_vol_threshold_bps": 18.29169981969037,
+  "high_vol_time_et": "[11:00,12:00)",
+  "threshold_sample_time_et": "[10:40,15:30]",
+  "paired_realized_vol": "sqrt(sum(1m log_return^2)) through +30m",
+  "bootstrap": {
+    "method": "day-cluster",
+    "replicates": 2000,
+    "seed": 20261203
+  },
+  "old_oos_used_for_selection": false
+}
