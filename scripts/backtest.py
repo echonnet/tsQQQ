@@ -2,6 +2,8 @@
 """Deterministic intraday backtests: Trend, Trend+FVG, and Trend+FVG Balance."""
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -19,9 +21,8 @@ TZ = DATA_CFG["timezone"]
 QQQ = DATA_CFG["symbols"]["signal"]
 BULL = DATA_CFG["symbols"]["bullish_execution"]
 BEAR = DATA_CFG["symbols"]["bearish_execution"]
-REPORTS = ROOT / "results" / "reports"
-TRADES_DIR = ROOT / "results" / "trades"
-SIGNALS_DIR = ROOT / "data" / "signals"
+INPUT_REPORTS_DIR = ROOT / "results" / "reports"
+INPUT_SIGNALS_DIR = ROOT / "data" / "signals"
 FEATURES_DIR = ROOT / "data" / "derived" / "features"
 FIVE_MIN_DIR = ROOT / "data" / "derived" / "5m"
 
@@ -175,6 +176,174 @@ def make_splits(valid_dates: list[str]) -> dict[str, list[str]]:
         "train": valid_dates[:train_end],
         "validation": valid_dates[train_end:val_end],
         "test_oos": valid_dates[val_end:],
+    }
+
+
+SPLIT_ORDER = ("train", "validation", "test_oos")
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Run deterministic tsQQQ backtests on explicitly selected chronological splits."
+    )
+    parser.add_argument(
+        "--splits",
+        nargs="+",
+        choices=SPLIT_ORDER,
+        default=["train", "validation"],
+        metavar="SPLIT",
+        help="Splits to run. Defaults to train and validation; historical test_oos must be requested explicitly.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Output directory. Defaults to a new UTC-stamped directory under results/runs/.",
+    )
+    parser.add_argument(
+        "--source-commit",
+        default=None,
+        help="Git commit SHA identifying the source revision used for this run.",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Allow writing into a non-empty output directory; unrelated existing files are preserved.",
+    )
+    return parser.parse_args(argv)
+
+
+def select_splits(
+    all_splits: dict[str, list[str]],
+    requested: list[str],
+) -> dict[str, list[str]]:
+    requested_set = set(requested)
+    unknown = requested_set.difference(all_splits)
+    if unknown:
+        raise ValueError(f"Unknown split(s): {sorted(unknown)}")
+    selected = {
+        name: dates
+        for name, dates in all_splits.items()
+        if name in requested_set
+    }
+    if not selected:
+        raise ValueError("At least one split must be selected.")
+    return selected
+
+
+def write_split_sessions(output_root: Path, splits: dict[str, list[str]]) -> Path:
+    rows = [
+        {"split": name, "session_date": session_date}
+        for name, dates in splits.items()
+        for session_date in dates
+    ]
+    path = output_root / "split_sessions.csv"
+    pd.DataFrame(rows, columns=["split", "session_date"]).to_csv(path, index=False)
+    return path
+
+
+def resolve_output_dir(output_dir: Path | None, now: pd.Timestamp | None = None) -> Path:
+    if output_dir is None:
+        timestamp = (now or pd.Timestamp.now(tz="UTC")).strftime("%Y%m%dT%H%M%S%fZ")
+        return ROOT / "results" / "runs" / f"backtest-{timestamp}"
+    path = Path(output_dir)
+    return (path if path.is_absolute() else ROOT / path).resolve()
+
+
+def prepare_output_dirs(output_root: Path, overwrite: bool = False):
+    if output_root.exists():
+        if not output_root.is_dir():
+            raise NotADirectoryError(f"Output path is not a directory: {output_root}")
+        if any(output_root.iterdir()) and not overwrite:
+            raise FileExistsError(
+                f"Refusing to overwrite non-empty output directory: {output_root}. "
+                "Choose a new --output-dir or pass --overwrite explicitly."
+            )
+    reports_dir = output_root / "reports"
+    trades_dir = output_root / "trades"
+    signals_dir = output_root / "signals"
+    for path in (reports_dir, trades_dir, signals_dir):
+        path.mkdir(parents=True, exist_ok=True)
+    return reports_dir, trades_dir, signals_dir
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def file_fingerprint(path: Path) -> dict:
+    return {
+        "sha256": sha256_file(path),
+        "bytes": path.stat().st_size,
+    }
+
+
+def build_run_manifest(
+    output_root: Path,
+    args,
+    split_ranges: dict,
+    candidate_counts: dict,
+    fvg_event_count: int,
+    quality_path: Path,
+) -> dict:
+    raw_paths = []
+    for symbol in (QQQ, BULL, BEAR):
+        raw_paths.extend(sorted((ROOT / "data" / "raw" / "1m_none" / symbol).glob("*.parquet")))
+
+    input_paths = [
+        Path(__file__).resolve(),
+        ROOT / "config.json",
+        quality_path,
+        FEATURES_DIR / "US_QQQ_1m_features.parquet",
+        FEATURES_DIR / "US_QQQ_5m_features.parquet",
+        INPUT_SIGNALS_DIR / "US_QQQ_fvg_events.parquet",
+        FIVE_MIN_DIR / f"{BULL.replace('.', '_')}_5m.parquet",
+        FIVE_MIN_DIR / f"{BEAR.replace('.', '_')}_5m.parquet",
+        *raw_paths,
+    ]
+    input_paths = list(dict.fromkeys(path.resolve() for path in input_paths))
+    missing = [str(path) for path in input_paths if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(f"Missing run-manifest input(s): {missing}")
+
+    input_files = {
+        str(path.relative_to(ROOT)): file_fingerprint(path)
+        for path in input_paths
+    }
+    output_paths = sorted(
+        path for path in output_root.rglob("*")
+        if path.is_file() and path.name != "run_manifest.json"
+    )
+    output_files = {
+        str(path.relative_to(output_root)): file_fingerprint(path)
+        for path in output_paths
+    }
+    config_fingerprint = file_fingerprint(ROOT / "config.json")
+    script_fingerprint = file_fingerprint(Path(__file__).resolve())
+
+    return {
+        "run_id": output_root.name,
+        "generated_at_utc": pd.Timestamp.now(tz="UTC").isoformat(),
+        "source_commit": args.source_commit,
+        "backtest_script_sha256": script_fingerprint["sha256"],
+        "config_sha256": config_fingerprint["sha256"],
+        "selected_splits": split_ranges,
+        "split_sessions_file": {
+            "path": "split_sessions.csv",
+            **file_fingerprint(output_root / "split_sessions.csv"),
+        },
+        "strategy_parameters": STRAT,
+        "cost_scenarios": {
+            name: value for name, value in COSTS.items() if isinstance(value, dict)
+        },
+        "candidate_counts": candidate_counts,
+        "fvg_events": fvg_event_count,
+        "inputs": input_files,
+        "outputs": output_files,
     }
 
 
@@ -453,17 +622,21 @@ def metrics_for(trades: pd.DataFrame, initial_capital: float, split: str, strate
     }
 
 
-def main():
-    for path in [REPORTS, TRADES_DIR, SIGNALS_DIR]:
-        path.mkdir(parents=True, exist_ok=True)
-    quality = json.loads((REPORTS / "data_quality.json").read_text())
+def main(argv=None):
+    args = parse_args(argv)
+    quality_path = INPUT_REPORTS_DIR / "data_quality.json"
+    if not quality_path.is_file():
+        raise FileNotFoundError(f"Data-quality report not found: {quality_path}")
+    output_root = resolve_output_dir(args.output_dir)
+    reports_dir, trades_dir, signals_out_dir = prepare_output_dirs(output_root, args.overwrite)
+    quality = json.loads(quality_path.read_text())
     valid_dates = quality["common_complete_session_dates"]
     if len(valid_dates) < 100:
         raise RuntimeError(f"Too few complete sessions for research: {len(valid_dates)}")
 
     qqq_1m = pd.read_parquet(FEATURES_DIR / "US_QQQ_1m_features.parquet")
     qqq_5m = pd.read_parquet(FEATURES_DIR / "US_QQQ_5m_features.parquet")
-    fvg_events = pd.read_parquet(SIGNALS_DIR / "US_QQQ_fvg_events.parquet")
+    fvg_events = pd.read_parquet(INPUT_SIGNALS_DIR / "US_QQQ_fvg_events.parquet")
     qqq_1m = qqq_1m[qqq_1m["session_date"].isin(valid_dates)].copy()
     qqq_5m = qqq_5m[qqq_5m["session_date"].isin(valid_dates)].copy()
     fvg_events = fvg_events[fvg_events["session_date"].isin(valid_dates)].copy()
@@ -481,7 +654,7 @@ def main():
         "trend_fvg_balance": balance_candidates,
     }
     for name, frame in candidate_map.items():
-        frame.to_parquet(SIGNALS_DIR / f"{name}_candidates.parquet", index=False, compression="zstd")
+        frame.to_parquet(signals_out_dir / f"{name}_candidates.parquet", index=False, compression="zstd")
 
     exec_frames = {
         BULL: add_exec_atr_to_1m(BULL, set(valid_dates)),
@@ -509,7 +682,7 @@ def main():
             day: group.sort_values("timestamp_et").reset_index(drop=True)
             for day, group in frame.groupby("session_date", sort=True)
         }
-    splits = make_splits(valid_dates)
+    splits = select_splits(make_splits(valid_dates), args.splits)
     summary_rows = []
     all_trade_frames = []
     all_skipped = []
@@ -526,10 +699,10 @@ def main():
                 trade_df = pd.DataFrame(trades)
                 if not trade_df.empty:
                     trade_df["split"] = split
-                    trade_df.to_csv(TRADES_DIR / f"{strategy}_{cost_name}_{split}.csv", index=False)
+                    trade_df.to_csv(trades_dir / f"{strategy}_{cost_name}_{split}.csv", index=False)
                     all_trade_frames.append(trade_df)
                 else:
-                    pd.DataFrame().to_csv(TRADES_DIR / f"{strategy}_{cost_name}_{split}.csv", index=False)
+                    pd.DataFrame().to_csv(trades_dir / f"{strategy}_{cost_name}_{split}.csv", index=False)
                 if skipped:
                     for item in skipped:
                         item["split"] = split
@@ -550,16 +723,16 @@ def main():
                 }), flush=True)
 
     summary = pd.DataFrame(summary_rows)
-    summary.to_csv(REPORTS / "backtest_summary.csv", index=False)
-    (REPORTS / "backtest_summary.json").write_text(summary.to_json(orient="records", indent=2))
+    summary.to_csv(reports_dir / "backtest_summary.csv", index=False)
+    (reports_dir / "backtest_summary.json").write_text(summary.to_json(orient="records", indent=2))
 
     if all_trade_frames:
         all_trades = pd.concat(all_trade_frames, ignore_index=True)
-        all_trades.to_csv(TRADES_DIR / "all_trades.csv", index=False)
-        all_trades.to_parquet(TRADES_DIR / "all_trades.parquet", index=False, compression="zstd")
+        all_trades.to_csv(trades_dir / "all_trades.csv", index=False)
+        all_trades.to_parquet(trades_dir / "all_trades.parquet", index=False, compression="zstd")
     else:
         all_trades = pd.DataFrame()
-    pd.DataFrame(all_skipped).to_csv(TRADES_DIR / "skipped_candidates.csv", index=False)
+    pd.DataFrame(all_skipped).to_csv(trades_dir / "skipped_candidates.csv", index=False)
 
     split_ranges = {
         name: {
@@ -569,6 +742,7 @@ def main():
         }
         for name, dates in splits.items()
     }
+    write_split_sessions(output_root, splits)
     report = {
         "methodology": {
             "signal_source": "QQQ",
@@ -585,7 +759,7 @@ def main():
             "risk": "USD 200 initial capital, USD 1 risk budget per trade, USD 2 daily loss limit, max 2 trades/day, cash-only share sizing.",
             "data_adjustment": "AuType.NONE; historical unadjusted prices preserve actual historical per-share price for USD 200 cash sizing. ATR and structure reset each session to avoid overnight split gaps.",
             "cost_model": "Variable cost charged each side: 5 bps spread proxy + 3 bps slippage + 1 bp fee proxy. Stress scenario adds USD 0.99 fixed fee per order; not an assertion of actual Futu fees. Under the USD 1 planned-risk cap, that fixed-fee stress permits no one-share entry.",
-            "validation": "Chronological 60% train / 20% validation / final 20% untouched OOS by complete trading sessions; no parameter optimization.",
+            "validation": "Chronological 60% train / 20% validation / final 20% historical test_oos by complete trading sessions; Train and Validation are the default selected splits. Historical test_oos is excluded unless explicitly requested and is not used for candidate selection.",
             "limitations": [
                 "Historical Bid/Ask and queue position are unavailable; spread/slippage are modeled, not replayed.",
                 "Intrabar stop/target ordering is unknown; ambiguous bars are resolved pessimistically as stop-first.",
@@ -594,6 +768,11 @@ def main():
             ],
         },
         "split_ranges": split_ranges,
+        "selected_splits": list(splits),
+        "source_commit": args.source_commit,
+        "output_dir": str(output_root),
+        "backtest_script_sha256": sha256_file(Path(__file__).resolve()),
+        "config_sha256": sha256_file(ROOT / "config.json"),
         "candidate_counts": {name: int(len(frame)) for name, frame in candidate_map.items()},
         "fvg_events": int(len(fvg_events)),
         "summary_rows": summary_rows,
@@ -601,8 +780,19 @@ def main():
         "skipped_candidates": int(len(all_skipped)),
         "completed_at_utc": pd.Timestamp.now(tz="UTC").isoformat(),
     }
-    (REPORTS / "backtest_report.json").write_text(json.dumps(report, indent=2, default=str))
+    (reports_dir / "backtest_report.json").write_text(json.dumps(report, indent=2, default=str))
+    run_manifest = build_run_manifest(
+        output_root,
+        args,
+        split_ranges,
+        report["candidate_counts"],
+        report["fvg_events"],
+        quality_path,
+    )
+    (output_root / "run_manifest.json").write_text(json.dumps(run_manifest, indent=2, default=str))
     print(json.dumps({
+        "output_dir": str(output_root),
+        "selected_splits": list(splits),
         "split_ranges": split_ranges,
         "candidate_counts": report["candidate_counts"],
         "trades_written": report["trades_written"],

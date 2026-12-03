@@ -83,8 +83,10 @@ For feature/backtest-only reruns after data is downloaded:
 
 ```bash
 python3 scripts/build_features.py
-python3 scripts/backtest.py
+python3 scripts/backtest.py --splits train validation
 ```
+
+The backtest defaults to Train and Validation only. The historical test_oos split is excluded unless explicitly included in --splits; it is not a fresh Forward OOS and must not be used for candidate selection. Each run writes to a new UTC-stamped directory under results/runs/ by default. --output-dir selects a deterministic path. Non-empty output directories are protected unless --overwrite is explicitly supplied. Each run includes run_manifest.json with the source commit, code/config hashes, input data hashes, split boundaries, and output hashes.
 
 ## Output layout
 
@@ -101,13 +103,21 @@ data/
   derived/features/*.parquet
   signals/*.parquet
 results/
-  reports/download_report.json
-  reports/data_quality.json
-  reports/backtest_summary.csv
-  reports/backtest_summary.json
-  reports/backtest_report.json
-  trades/*.csv
-  trades/all_trades.parquet
+  reports/
+    download_report.json
+    data_quality.json
+  runs/<run-id>/
+    reports/
+      backtest_summary.csv
+      backtest_summary.json
+      backtest_report.json
+    trades/
+      *.csv
+      all_trades.parquet
+    signals/
+      *_candidates.parquet
+    split_sessions.csv
+    run_manifest.json
 ```
 
 ## Research caveats
@@ -118,6 +128,6 @@ This is a deterministic research baseline, not a live execution system or invest
 
 The first full run contains 2,346,617 source 1m bars across the three instruments, 2,013 common complete RTH sessions, and no missing RTH minute slots on those complete sessions. The partial 2026-12-02 tail is retained in raw data and excluded from backtests.
 
-The chronological OOS period is 2025-04-25 through 2026-12-01. Trend, Trend + FVG and Trend + FVG Balance all returned negative expectancy and negative day-block bootstrap intervals under the base cost model. None is accepted for paper/live trading. See results/reports/research_summary.md and backtest_summary.csv for the exact metrics.
+The historical test_oos period is 2025-04-25 through 2026-12-01. It has already been inspected, is not a fresh Forward OOS, and is excluded from Train/Validation candidate selection. Trend, Trend + FVG and Trend + FVG Balance all returned negative expectancy and negative day-block bootstrap intervals under the base cost model. None is accepted for paper/live trading. The initial Baseline v1 metrics remain in results/reports/; new isolated backtest runs are stored under results/runs/<run-id>/.
 
 The raw Parquet, derived Parquet, signals and result files remain present locally but are excluded from Git by .gitignore to avoid adding large generated datasets to source history. Source scripts, configuration and methodology remain visible to Git.
