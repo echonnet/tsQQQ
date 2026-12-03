@@ -119,19 +119,21 @@ def make_fvg_candidates(
             ts = bar["timestamp_et"]
             if ts <= detected_at or ts > expires_at:
                 continue
-            if ts.strftime("%H:%M") < STRAT["first_entry_time"] or ts.strftime("%H:%M") > last_time:
-                continue
-            if int(bar.get("trend_dir", 0)) != direction:
-                continue
 
             low = float(bar["low"])
             high = float(bar["high"])
             lower = float(event["lower"])
             upper = float(event["upper"])
             ce = float(event["ce"])
+            # Permanent invalidation is tested before time, trend and touch filters.
             fully_mitigated = low <= lower if direction == 1 else high >= upper
             if fully_mitigated:
                 break
+
+            if ts.strftime("%H:%M") < STRAT["first_entry_time"] or ts.strftime("%H:%M") > last_time:
+                continue
+            if int(bar.get("trend_dir", 0)) != direction:
+                continue
 
             zone_touched = low <= upper and high >= lower
             touched = (low <= ce <= high) if variant == "trend_fvg_balance" else zone_touched

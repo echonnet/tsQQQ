@@ -1,0 +1,92 @@
+{
+  "generated_at_utc": "2026-12-02T19:50:32.123898+00:00",
+  "baseline_commit": "30498e654bbdc2705355f81ab4f92332c0ba4884",
+  "analysis_script_sha256": "131b4c2ff851fbf38299b793da75fd039f0ff842e8101e6e620d82d43450d08e",
+  "inputs": {
+    "config.json": {
+      "sha256": "8772c52976b9c411d610b91e9b861aaf5e1d7c4c8129ec70962a10afad277999",
+      "bytes": 1651
+    },
+    "scripts/backtest.py": {
+      "sha256": "b43721b59a9e0a6798162b9c13ef69e8b64fc5b3dfad20ef141ec16d39a08de0",
+      "bytes": 27908
+    },
+    "scripts/build_features.py": {
+      "sha256": "8d18c388dd2c9fdec0ebedbede114aeec6e86f78afb1b35c6cc849e77fe14a4c",
+      "bytes": 21284
+    },
+    "results/reports/data_quality.json": {
+      "sha256": "9521a60a84f01f31e8b17e136754aedbdfaca221dc3ee2ee674fb1250347a203",
+      "bytes": 171510
+    },
+    "results/reports/backtest_report.json": {
+      "sha256": "52251a2abb2fac7d46369ac2b55c6c603b4b41f70f5994251bdccea180bd868d",
+      "bytes": 15264
+    },
+    "data/derived/features/US_QQQ_1m_features.parquet": {
+      "sha256": "a642776c619773d5b16c4eed218b5b6c30b5beffc9a9387709bdf477cdae01fb",
+      "bytes": 32870115
+    },
+    "data/derived/features/US_QQQ_5m_features.parquet": {
+      "sha256": "3cb27bedf23773110286184d6a4f703e5e9b6f4d123ec43d73c4d0daa62d5b28",
+      "bytes": 9944493
+    },
+    "data/signals/US_QQQ_fvg_events.parquet": {
+      "sha256": "b7abd3f396e3abeb9d3d57d89a7511861cc13020fd24cc493b0020fa54c5b7f0",
+      "bytes": 148606
+    },
+    "data/signals/trend_fvg_candidates.parquet": {
+      "sha256": "17a54f26506084c3b00951dd170a112df9d9e3ac6d9c35d2d46360233ac74df8",
+      "bytes": 77191
+    },
+    "data/signals/trend_fvg_balance_candidates.parquet": {
+      "sha256": "2797a71445439086a4e2098782184e2d5573fd394716284e780a9165e4859ef9",
+      "bytes": 53991
+    },
+    "data/derived/US_TQQQ_1m_complete_sessions.parquet": {
+      "sha256": "a63cfb959e234d788a700010b2f39d63df55b10c7cacf08fdf1a8b88a4135964",
+      "bytes": 25430561
+    },
+    "data/derived/US_SQQQ_1m_complete_sessions.parquet": {
+      "sha256": "5a53c5cab543399968602d1508315ed111f25a39a7effca3730f2f142ca54da7",
+      "bytes": 24640878
+    },
+    "data/derived/5m/US_TQQQ_5m.parquet": {
+      "sha256": "b7a67a32ae14ee2215725fc188520308b12e4e5926ba6f0b22d5232d162606f3",
+      "bytes": 9101731
+    },
+    "data/derived/5m/US_SQQQ_5m.parquet": {
+      "sha256": "8359cd2b01619a4f3db8f044022eed87678924941b289d7b61e4f9fc42cc62a7",
+      "bytes": 8734355
+    }
+  },
+  "artifacts_sha256": {
+    "analysis_parameters.json": "86051ed7341167a60534e2a8431fc6955a2640e2fb4648a32de1f00be56a4233",
+    "balance_paired_events.csv": "dc051bb065ce13d940eefc28d8e268529ac7430d37d160e0e92702bac7c61a4f",
+    "balance_paired_summary.csv": "dc536eba02ad4d3771419b527f44450872093513ac53dc97cf4c35fc78c9758b",
+    "balance_paired_trade_summary.csv": "51d92d8814b87242e70f6cfb2c48ccb886f23e5da551300887dcba5fc48cdfcf",
+    "balance_paired_trades.csv": "30da1165d8615620f5c30f90e8dc4f065ab95b2a46faa6f9801a3bd7c7a62546",
+    "corrected_backtest_summary.csv": "943c97e0d8c6c081f31e9c7e08c07af92bdf15c53de6fc752c64bb25980ce4b4",
+    "corrected_trend_fvg_balance_candidates_train_validation.csv": "b85bf3782a777d915562017c2ad82424d23074a229404486ae6c0b846f8e2ed6",
+    "corrected_trend_fvg_candidates_train_validation.csv": "1a6c6bb7b10103a67fcf112d049d87a213f8c04f6c9754b4b473f295cca40d3d",
+    "fvg_candidate_reconciliation.csv": "e3efe26e92c375f2da110f8fa672485396a73a9a6b2ef78d23255218136fa8db",
+    "fvg_event_mitigation_audit.csv": "6c6d4f3a985e7209f39895fac934e75251d0320010c4a863a15d273608874cc9",
+    "fvg_full_mitigation_violations.csv": "59f479753dbdba98a38f5cb00775420a936209029ad40093bc5f008614828b46",
+    "fvg_full_mitigation_violations_by_split.csv": "20874774fb72c8d37d1182489e66a032be407bb988ca7cb267ed0896d7c31d93",
+    "split_boundaries.json": "099e633873e22c470dadc584b8ff65aa85a32d57975e75b438a1d22cd4da88fb",
+    "split_sessions.csv": "7b8ea68105330aa7a78945c2d5cbec81c28322ad0c6db0d084e863f2c51b97dd",
+    "trend_right_bars_causality.csv": "a56dd51e75786754408d31035eae38d7c9fce79b4216f45da60dcdb9f7a17a17",
+    "trend_right_bars_lead.csv": "6009ce1ca27fd3339a55eb109628420b81682105a6b15258b7150a67a9de64a3",
+    "trend_right_bars_summary.csv": "ac6f6ebb95b7dea887b049d1975f1b627f6acdc83b28c0fb1d9267740f71003c",
+    "README.md": "ad953253146d39a3f1f24b6d833400b4e819583bc60cf22de542879b7ebc3a3a"
+  },
+  "fvg_events": 2216,
+  "original_zone_candidates": 1204,
+  "original_balance_candidates": 792,
+  "corrected_zone_train_validation": 1022,
+  "corrected_balance_train_validation": 663,
+  "full_mitigation_violation_rows": 7,
+  "unique_full_mitigation_violation_events": 6,
+  "old_oos_performance_metrics_generated": false,
+  "split_session_count": 2013
+}

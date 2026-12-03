@@ -1,0 +1,7 @@
+strategy,split,original_candidates,corrected_candidates,removed_candidates,added_candidates,removed_by_full_mitigation
+trend_fvg,train,795,794,1,0,1
+trend_fvg,validation,230,228,2,0,2
+trend_fvg,test_oos,179,178,1,0,1
+trend_fvg_balance,train,523,521,2,0,2
+trend_fvg_balance,validation,143,142,1,0,1
+trend_fvg_balance,test_oos,126,126,0,0,0

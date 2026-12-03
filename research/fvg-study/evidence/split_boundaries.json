@@ -1,0 +1,25 @@
+{
+  "valid_complete_sessions": 2013,
+  "splits": {
+    "train": {
+      "sessions": 1207,
+      "start": "2018-11-27",
+      "end": "2023-09-14"
+    },
+    "validation": {
+      "sessions": 403,
+      "start": "2023-09-15",
+      "end": "2025-04-24"
+    },
+    "test_oos": {
+      "sessions": 403,
+      "start": "2025-04-25",
+      "end": "2026-12-01"
+    }
+  },
+  "historical_test_oos": "2025-04-25 through 2026-12-01; previously inspected; not fresh Forward OOS",
+  "partial_tail_excluded": [
+    "2026-12-02"
+  ],
+  "session_manifest": "split_sessions.csv"
+}
