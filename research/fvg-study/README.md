@@ -133,3 +133,16 @@ Causality prefix checks passed: 72/72.
 Historical bid/ask is unavailable; spread, slippage and fees remain modeled. One-minute OHLCV cannot reveal intrabar order; the simulator assumes stop-first if stop and target are both touched. Candidate-pair attribution is descriptive; actual paired trades are reported separately. Small High Volatility/time samples have wide uncertainty. Historical OOS is included only in defect audit/reconciliation, not model selection.
 
 Evidence and SHA-256 checksums are stored in evidence/. Re-run: python3 research/fvg-study/analyze.py
+
+
+## Locked Forward OOS protocol
+
+The Train and Validation date ranges are frozen at 2018-11-27 through 2023-09-14 and 2023-09-15 through 2025-04-24. The historical OOS period (2025-04-25 through 2026-12-01) has already been inspected and is permanently excluded from candidate selection. The partial 2026-12-02 tail is excluded. New Forward OOS collection starts on 2026-12-03; appending data must never move the historical split boundaries.
+
+The primary research stratum remains High Volatility x 11:00-12:00 ET. High volatility is frozen at the Train-only 2/3 quantile of QQQ 5m ATR(14)/close (18.2917 bps, sampled 10:40-15:30 ET). It remains a research stratum, not a mandatory trade filter. QQQ remains the signal source; TQQQ/SQQQ remain separate execution instruments. Trend remains 2-left/2-right. Trend, Trend + FVG, and Trend + FVG Balance remain independent candidates.
+
+research/fvg-study/forward_oos_protocol.json is the machine-readable lock. The first review is not permitted before 403 new complete RTH sessions have been collected. Each strategy still needs at least 200 executed trades for preliminary edge review; otherwise its result is labelled insufficient sample. No interim Forward OOS performance inspection is permitted.
+
+Capture complete daily raw bars with scripts/capture_forward_oos.sh --start-date YYYY-MM-DD --end-date YYYY-MM-DD. Use --quota-only to inspect Futu history quota without downloading. The capture writes only append-only daily partitions and a manifest under data/forward/; it does not modify the historical raw partitions, derived features, baseline reports, or inspected OOS evidence. Incomplete sessions are not written or admitted to the holdout.
+
+Evidence provenance note: the existing study evidence is a frozen run from baseline commit 30498e6. Its recorded backtest.py hash is intentionally historical. Commit 34996a8 later changed FVG full-mitigation ordering and added isolated run-output handling. The study's FVG candidate builder is implemented in analyze.py; the shared trend candidate, simulation, and metrics functions used by that study were not changed in 34996a8. Existing evidence must remain untouched; any future rerun must use a new run ID and a separate evidence directory.
