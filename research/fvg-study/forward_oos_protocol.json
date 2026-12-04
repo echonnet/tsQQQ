@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "baseline": {
+    "source_commit": "30498e654bbdc2705355f81ab4f92332c0ba4884",
+    "train": {
+      "start": "2018-11-27",
+      "end": "2023-09-14",
+      "sessions": 1207
+    },
+    "validation": {
+      "start": "2023-09-15",
+      "end": "2025-04-24",
+      "sessions": 403
+    },
+    "historical_oos_inspected": {
+      "start": "2025-04-25",
+      "end": "2026-12-01",
+      "sessions": 403,
+      "reuse_for_selection": false
+    },
+    "partial_tail_excluded": "2026-12-02"
+  },
+  "market": {
+    "signal_symbol": "US.QQQ",
+    "bullish_execution_symbol": "US.TQQQ",
+    "bearish_execution_symbol": "US.SQQQ",
+    "bar_interval": "1m",
+    "session": "RTH",
+    "adjustment": "NONE",
+    "timezone": "America/New_York"
+  },
+  "trend": {
+    "pivot_left": 2,
+    "pivot_right": 2
+  },
+  "strategies": [
+    "trend",
+    "trend_fvg",
+    "trend_fvg_balance"
+  ],
+  "primary_research_stratum": {
+    "time_window_et": "[11:00,12:00)",
+    "high_volatility_metric": "QQQ 5m ATR(14)/close",
+    "high_volatility_train_quantile": 0.6666666666666666,
+    "high_volatility_threshold_bps": 18.29169981969037,
+    "threshold_sample_time_et": "[10:40,15:30]",
+    "threshold_source": "research/fvg-study/evidence/analysis_parameters.json",
+    "interpretation": "Research stratum, not a mandatory trade filter."
+  },
+  "forward_oos": {
+    "start_date": "2026-12-03",
+    "capture_mode": "append-only daily raw partitions",
+    "minimum_complete_sessions_before_review": 403,
+    "minimum_trades_per_strategy_for_preliminary_review": 200,
+    "no_interim_performance_inspection": true,
+    "historical_oos_reuse": false,
+    "incomplete_sessions": "exclude"
+  }
+}

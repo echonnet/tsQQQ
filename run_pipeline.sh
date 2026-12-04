@@ -25,4 +25,4 @@ docker run --rm \
   "$IMAGE" /workspace/scripts/download_data.py
 
 python3 "$ROOT/scripts/build_features.py"
-python3 "$ROOT/scripts/backtest.py"
+python3 "$ROOT/scripts/backtest.py" --splits train validation
