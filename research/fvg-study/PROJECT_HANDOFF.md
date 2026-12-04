@@ -13,6 +13,12 @@ Read [operating rules](../../AGENTS.md), [study index](README.md), [protocol](RE
 
 Original local directory results/attribution/20261204-train-validation-r6/ is ignored. At archival, all nine input CSV hashes, config and nine output hashes matched the manifest. Git carries the original manifest and compact summary. To check the summary, compare its SHA-256 with output_sha256.stratum_summary.csv. Full replay needs the permitted local inputs. The manifest records 242cd647 as source HEAD. The [script](../../scripts/attribute_train_validation.py) entered Git at 07ca2e3 alongside the [report](TRADE_ATTRIBUTION_2026-12-04.md). Exact run-time script bytes and filtered Parquet identity remain unproven. Preserve this limitation and the original manifest.
 
+## Delivery review · 2026-12-04
+
+Reviewed [PR #3](https://github.com/echonnet/tsQQQ/pull/3) at 38913db7ef5ca7dfb96399fb388cbd9a591338cd against the research revision above. The seven-file change supplies the operating rules, study navigation, protocol, decisions, handoff and two archived artifacts. Relative links, ancestry, whitespace and the archived summary digest passed. The provenance limitations above remain open.
+
+A fresh ordinary Chat recovered the coordinator, both clean checkouts, PR relationship, evidence limits and locked review gates through RDC and HC. It read published aggregate descriptions and checked the summary by digest. Its mandate ended at read-only inspection. Work recorded this delivery through the existing Owner. Ordinary Chat autonomous writing and scheduled execution remain unverified. This review records documentation checks only. Human merge approval remains pending.
+
 ## Next action
 
-Complete the handoff delivery review. Compare the documentation branch with the current #2 tip, verify links and hashes, and record the cold reader's findings against the delivered SHA in the delivery review. If already complete, stop for the next approved item. Merge awaits human approval. Scheduling is blocked pending unattended HC and Owner verification. No strategy change or OOS review is queued.
+Check PR #2 status. While open, await human review. Once merged, compare ancestry and the effective documentation diff against main before proposing the final base for #3. Stop on divergence. Preserve the research revision and prospective holdout.
