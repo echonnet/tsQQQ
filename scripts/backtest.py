@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import math
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -180,6 +181,7 @@ def make_splits(valid_dates: list[str]) -> dict[str, list[str]]:
 
 
 SPLIT_ORDER = ("train", "validation", "test_oos")
+STRATEGY_ORDER = ("trend", "trend_fvg", "trend_fvg_balance")
 
 
 def parse_args(argv=None):
@@ -250,6 +252,73 @@ def resolve_output_dir(output_dir: Path | None, now: pd.Timestamp | None = None)
     return (path if path.is_absolute() else ROOT / path).resolve()
 
 
+def generated_output_paths(output_root: Path) -> list[Path]:
+    reports_dir = output_root / "reports"
+    trades_dir = output_root / "trades"
+    signals_dir = output_root / "signals"
+    paths = [
+        output_root / "split_sessions.csv",
+        output_root / "run_manifest.json",
+        reports_dir / "backtest_summary.csv",
+        reports_dir / "backtest_summary.json",
+        reports_dir / "backtest_report.json",
+        trades_dir / "all_trades.csv",
+        trades_dir / "all_trades.parquet",
+        trades_dir / "skipped_candidates.csv",
+    ]
+    for cost_name, cost_cfg in COSTS.items():
+        if not isinstance(cost_cfg, dict):
+            continue
+        for strategy in STRATEGY_ORDER:
+            for split in SPLIT_ORDER:
+                paths.append(trades_dir / f"{strategy}_{cost_name}_{split}.csv")
+    paths.extend(
+        signals_dir / f"{strategy}_candidates.parquet"
+        for strategy in STRATEGY_ORDER
+    )
+    return paths
+
+
+def remove_generated_output_files(output_root: Path) -> None:
+    root = output_root.resolve()
+    for path in generated_output_paths(output_root):
+        if any(parent.is_symlink() for parent in path.parents if parent != output_root):
+            raise RuntimeError(
+                f"Refusing to overwrite generated output through a symlink parent: {path}"
+            )
+        if path.is_symlink():
+            path.unlink()
+            continue
+        if not path.exists():
+            continue
+        resolved = path.resolve()
+        if not resolved.is_relative_to(root):
+            raise RuntimeError(f"Refusing to remove output outside the run directory: {path}")
+        if not path.is_file():
+            raise IsADirectoryError(f"Expected generated output file, found directory: {path}")
+        path.unlink()
+
+
+def existing_generated_output_files(output_root: Path) -> list[Path]:
+    return [path for path in generated_output_paths(output_root) if path.is_file()]
+
+
+def resolve_source_commit(source_commit: str | None = None) -> str:
+    if source_commit and source_commit.strip():
+        return source_commit.strip()
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    resolved = result.stdout.strip()
+    if not resolved:
+        raise RuntimeError("Git returned an empty source commit; pass --source-commit explicitly.")
+    return resolved
+
+
 def prepare_output_dirs(output_root: Path, overwrite: bool = False):
     if output_root.exists():
         if not output_root.is_dir():
@@ -259,6 +328,8 @@ def prepare_output_dirs(output_root: Path, overwrite: bool = False):
                 f"Refusing to overwrite non-empty output directory: {output_root}. "
                 "Choose a new --output-dir or pass --overwrite explicitly."
             )
+        if overwrite:
+            remove_generated_output_files(output_root)
     reports_dir = output_root / "reports"
     trades_dir = output_root / "trades"
     signals_dir = output_root / "signals"
@@ -314,10 +385,10 @@ def build_run_manifest(
         str(path.relative_to(ROOT)): file_fingerprint(path)
         for path in input_paths
     }
-    output_paths = sorted(
-        path for path in output_root.rglob("*")
-        if path.is_file() and path.name != "run_manifest.json"
-    )
+    output_paths = [
+        path for path in existing_generated_output_files(output_root)
+        if path.name != "run_manifest.json"
+    ]
     output_files = {
         str(path.relative_to(output_root)): file_fingerprint(path)
         for path in output_paths
@@ -624,6 +695,7 @@ def metrics_for(trades: pd.DataFrame, initial_capital: float, split: str, strate
 
 def main(argv=None):
     args = parse_args(argv)
+    args.source_commit = resolve_source_commit(args.source_commit)
     quality_path = INPUT_REPORTS_DIR / "data_quality.json"
     if not quality_path.is_file():
         raise FileNotFoundError(f"Data-quality report not found: {quality_path}")

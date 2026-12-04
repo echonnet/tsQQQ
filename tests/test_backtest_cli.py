@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -69,17 +70,53 @@ class BacktestRunSelectionTests(unittest.TestCase):
                 backtest.prepare_output_dirs(output, overwrite=False)
             self.assertEqual(marker.read_text(), "preserve")
 
-    def test_overwrite_permission_preserves_unrelated_files(self):
+    def test_overwrite_removes_stale_generated_outputs_and_preserves_unrelated_files(self):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "existing-run"
             output.mkdir()
             marker = output / "preserve.txt"
             marker.write_text("preserve")
+            unrelated_report = output / "reports" / "operator-notes.txt"
+            unrelated_report.parent.mkdir(parents=True)
+            unrelated_report.write_text("keep this note")
+
+            generated = backtest.generated_output_paths(output)
+            for stale_path in generated:
+                stale_path.parent.mkdir(parents=True, exist_ok=True)
+                stale_path.write_text("stale output")
+
+            self.assertEqual(
+                set(backtest.existing_generated_output_files(output)),
+                set(generated),
+            )
             backtest.prepare_output_dirs(output, overwrite=True)
+
             self.assertEqual(marker.read_text(), "preserve")
+            self.assertEqual(unrelated_report.read_text(), "keep this note")
             self.assertTrue((output / "reports").is_dir())
             self.assertTrue((output / "trades").is_dir())
             self.assertTrue((output / "signals").is_dir())
+            self.assertTrue(all(not stale_path.exists() for stale_path in generated))
+
+    def test_source_commit_defaults_to_current_git_head(self):
+        with patch("scripts.backtest.subprocess.run") as run:
+            run.return_value.stdout = "abc123def456\n"
+
+            self.assertEqual(backtest.resolve_source_commit(), "abc123def456")
+
+        run.assert_called_once_with(
+            ["git", "rev-parse", "HEAD"],
+            cwd=backtest.ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_explicit_source_commit_is_preserved_without_git_lookup(self):
+        with patch("scripts.backtest.subprocess.run") as run:
+            self.assertEqual(backtest.resolve_source_commit("  deadbeef  "), "deadbeef")
+
+        run.assert_not_called()
 
     def test_help_is_handled_by_argument_parser(self):
         with self.assertRaises(SystemExit) as raised:
