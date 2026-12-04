@@ -42,6 +42,13 @@ Stop before writing on dirty tracked or untracked state, a busy shared lock, a G
 
 This follow-up changes documentation only. It verifies one ordinary-Chat documentation write, link validation, whitespace validation, commit, and normal push through the existing coordinator. It does not verify or authorize scheduled execution. The final commit SHA and PR state are recorded in the follow-up delivery comment on [PR #3](https://github.com/echonnet/tsQQQ/pull/3).
 
+## Schedule and research handoff · 2026-12-05
+
+- An hourly run reached the existing coordinator through RDC, WSL and HC. The user delegated PR merge approval and set paper-trading eligibility as the completion condition. Keep work offline until a strategy qualifies.
+- [PR #2](https://github.com/echonnet/tsQQQ/pull/2) merged at `0715046908b0515f0b3de570e0905f86f4fd158a` after validation at `b063e81a0eeae8490c2c76c4ef6fa52179afe72e`. The capture writer now serializes captures, records a pending digest before publishing and recovers without overwriting a published partition. Offline regression tests covered interruption both before and after publication. The capture protocol and historical splits are unchanged.
+- The effective [PR #3](https://github.com/echonnet/tsQQQ/pull/3) diff on main matched the original seven-file stack before this handoff update. The reviewed Train/Validation evidence retains the provenance limits above.
+- Parquet footer timestamps place the current raw archive between 2018-11-27 and the partial session on 2026-12-02 for all three instruments. The separate prospective manifest showed 2026-12-03 as the sole complete session at the check. No additional independent historical interval has been established. The current evidence qualifies no strategy for paper trading.
+
 ## Next action
 
-Check PR #2 status. While open, await human review. Once merged, compare ancestry and the effective documentation diff against main before proposing the final base for #3. Stop on divergence. Preserve the research revision and prospective holdout.
+Inventory available historical one-minute archives for QQQ, TQQQ and SQQQ using date and provenance metadata. If an eligible unexposed interval exists, record the frozen strategy, costs, sample and decision rules before examining results. Continue protecting the prospective holdout and preserve the existing research and risk gates.
