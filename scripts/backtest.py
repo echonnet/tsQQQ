@@ -233,6 +233,19 @@ def select_splits(
     return selected
 
 
+def select_session_dates(
+    valid_dates: list[str],
+    requested_splits: list[str],
+) -> tuple[dict[str, list[str]], set[str]]:
+    selected_splits = select_splits(make_splits(valid_dates), requested_splits)
+    selected_dates = {
+        session_date
+        for split_dates in selected_splits.values()
+        for session_date in split_dates
+    }
+    return selected_splits, selected_dates
+
+
 def write_split_sessions(output_root: Path, splits: dict[str, list[str]]) -> Path:
     rows = [
         {"split": name, "session_date": session_date}
@@ -705,13 +718,14 @@ def main(argv=None):
     valid_dates = quality["common_complete_session_dates"]
     if len(valid_dates) < 100:
         raise RuntimeError(f"Too few complete sessions for research: {len(valid_dates)}")
+    splits, selected_dates = select_session_dates(valid_dates, args.splits)
 
     qqq_1m = pd.read_parquet(FEATURES_DIR / "US_QQQ_1m_features.parquet")
     qqq_5m = pd.read_parquet(FEATURES_DIR / "US_QQQ_5m_features.parquet")
     fvg_events = pd.read_parquet(INPUT_SIGNALS_DIR / "US_QQQ_fvg_events.parquet")
-    qqq_1m = qqq_1m[qqq_1m["session_date"].isin(valid_dates)].copy()
-    qqq_5m = qqq_5m[qqq_5m["session_date"].isin(valid_dates)].copy()
-    fvg_events = fvg_events[fvg_events["session_date"].isin(valid_dates)].copy()
+    qqq_1m = qqq_1m[qqq_1m["session_date"].isin(selected_dates)].copy()
+    qqq_5m = qqq_5m[qqq_5m["session_date"].isin(selected_dates)].copy()
+    fvg_events = fvg_events[fvg_events["session_date"].isin(selected_dates)].copy()
 
     qqq_1m_by_day = {
         day: group.sort_values("timestamp_et").reset_index(drop=True)
@@ -729,8 +743,8 @@ def main(argv=None):
         frame.to_parquet(signals_out_dir / f"{name}_candidates.parquet", index=False, compression="zstd")
 
     exec_frames = {
-        BULL: add_exec_atr_to_1m(BULL, set(valid_dates)),
-        BEAR: add_exec_atr_to_1m(BEAR, set(valid_dates)),
+        BULL: add_exec_atr_to_1m(BULL, selected_dates),
+        BEAR: add_exec_atr_to_1m(BEAR, selected_dates),
     }
     exec_by_symbol = {
         symbol: {
@@ -749,12 +763,11 @@ def main(argv=None):
     exec5_by_symbol = {}
     for symbol in [BULL, BEAR]:
         frame = pd.read_parquet(FIVE_MIN_DIR / f"{symbol.replace('.', '_')}_5m.parquet")
-        frame = frame[frame["session_date"].isin(valid_dates)]
+        frame = frame[frame["session_date"].isin(selected_dates)]
         exec5_by_symbol[symbol] = {
             day: group.sort_values("timestamp_et").reset_index(drop=True)
             for day, group in frame.groupby("session_date", sort=True)
         }
-    splits = select_splits(make_splits(valid_dates), args.splits)
     summary_rows = []
     all_trade_frames = []
     all_skipped = []

@@ -86,7 +86,7 @@ python3 scripts/build_features.py
 python3 scripts/backtest.py --splits train validation
 ```
 
-The backtest defaults to Train and Validation only. The historical test_oos split is excluded unless explicitly included in --splits; it is not a fresh Forward OOS and must not be used for candidate selection. Each run writes to a new UTC-stamped directory under results/runs/ by default. --output-dir selects a deterministic path. Non-empty output directories are protected unless --overwrite is explicitly supplied. Each run includes run_manifest.json with the source commit, code/config hashes, input data hashes, split boundaries, and output hashes.
+The backtest defaults to Train and Validation only. The historical test_oos split is excluded unless explicitly included in --splits; it is not a fresh Forward OOS and must not be used for candidate selection. Candidate signal Parquet outputs are restricted to the selected split dates, so a default run does not materialize historical test_oos candidates. Each run writes to a new UTC-stamped directory under results/runs/ by default. --output-dir selects a deterministic path. Non-empty output directories are protected unless --overwrite is explicitly supplied. Each run includes run_manifest.json with the source commit, code/config hashes, input data hashes, split boundaries, and output hashes.
 
 ## Output layout
 

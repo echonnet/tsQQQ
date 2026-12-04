@@ -28,6 +28,17 @@ class BacktestRunSelectionTests(unittest.TestCase):
         self.assertEqual(list(selected), ["train", "validation"])
         self.assertNotIn("test_oos", selected)
 
+    def test_candidate_session_dates_exclude_unselected_historical_test_oos(self):
+        dates = [f"2026-01-{day:02d}" for day in range(1, 11)]
+
+        selected_splits, selected_dates = backtest.select_session_dates(
+            dates, ["train", "validation"]
+        )
+
+        self.assertEqual(list(selected_splits), ["train", "validation"])
+        self.assertEqual(selected_dates, set(dates[:8]))
+        self.assertTrue(set(dates[8:]).isdisjoint(selected_dates))
+
     def test_split_sessions_file_preserves_exact_assignments(self):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp)
