@@ -1,0 +1,119 @@
+{
+  "allowed_session_date_range": [
+    "2018-11-27",
+    "2025-04-24"
+  ],
+  "analysis_mode": "post-simulation cohort extracted from existing full-day base portfolio trades; no strategy re-simulation",
+  "base_cost_model": {
+    "fees_bps_per_side": 1.0,
+    "fixed_fee_per_order_usd": 0.0,
+    "slippage_bps_per_side": 3.0,
+    "spread_bps_per_side": 5.0
+  },
+  "bootstrap": {
+    "method": "session-day cluster bootstrap",
+    "replicates": 2000,
+    "seed": 20261204
+  },
+  "config_json_sha256": "8772c52976b9c411d610b91e9b861aaf5e1d7c4c8129ec70962a10afad277999",
+  "differences_vs_prior_isolated_stratum": {
+    "trend:train": -173,
+    "trend:validation": -8,
+    "trend_fvg:train": -1,
+    "trend_fvg:validation": 0,
+    "trend_fvg_balance:train": 0,
+    "trend_fvg_balance:validation": 0
+  },
+  "excluded_pre_correction_fvg_trade_counts": {
+    "trend_fvg:train": 1,
+    "trend_fvg:validation": 2,
+    "trend_fvg_balance:train": 2,
+    "trend_fvg_balance:validation": 1
+  },
+  "excluded_pre_correction_fvg_trade_rows": 6,
+  "forbidden_inputs_not_read": [
+    "data/forward/",
+    "results/trades/*test_oos.csv",
+    "results/trades/all_trades.csv",
+    "results/trades/all_trades.parquet",
+    "results/diagnostics/"
+  ],
+  "forward_oos_data_read": false,
+  "generated_at_utc": "2026-12-04T10:34:30.570160+00:00",
+  "high_vol_11_12_trade_counts": {
+    "trend:train": 242,
+    "trend:validation": 92,
+    "trend_fvg:train": 57,
+    "trend_fvg:validation": 14,
+    "trend_fvg_balance:train": 33,
+    "trend_fvg_balance:validation": 11
+  },
+  "high_volatility": {
+    "primary_time_window_et": "[11:00, 12:00)",
+    "quantile": 0.6666666666666666,
+    "threshold_bps": 18.29169981969037,
+    "threshold_sample_time_et": "[10:40, 15:30]"
+  },
+  "historical_test_oos_data_read": false,
+  "input_csv_sha256": {
+    "research/fvg-study/evidence/balance_paired_trades.csv": "30da1165d8615620f5c30f90e8dc4f065ab95b2a46faa6f9801a3bd7c7a62546",
+    "research/fvg-study/evidence/corrected_trend_fvg_balance_candidates_train_validation.csv": "b85bf3782a777d915562017c2ad82424d23074a229404486ae6c0b846f8e2ed6",
+    "research/fvg-study/evidence/corrected_trend_fvg_candidates_train_validation.csv": "1a6c6bb7b10103a67fcf112d049d87a213f8c04f6c9754b4b473f295cca40d3d",
+    "results/trades/trend_base_train.csv": "3256788d5dc2278aaed21da26b5126db6a701f74f3804eb0616ecad43860670a",
+    "results/trades/trend_base_validation.csv": "0512c5205112d6fd9280c330717c42bbe8c3f60abd068e4a08285ab77b70f618",
+    "results/trades/trend_fvg_balance_base_train.csv": "8d58474d078c5255b44d3de8e63aaa8667e4c6dc012e88f2fd494cf66ca6c53a",
+    "results/trades/trend_fvg_balance_base_validation.csv": "5f17027651594daae49146f64ac799a52a8025766841a9d30fa0fc1bc311cbfe",
+    "results/trades/trend_fvg_base_train.csv": "01b2724cd767de3a3c4fbdd0fb4a86f8fdf7bb4a1fddd6201fe87595b6db1d6e",
+    "results/trades/trend_fvg_base_validation.csv": "25a074449eae4170a481da1b37daeffa6a1b51bc3b69ccd026cc4870ffde7fa6"
+  },
+  "market_data_rows": {
+    "qqq_1m_complete_sessions": 625560,
+    "qqq_5m_features": 125112,
+    "sqqq_1m_complete_sessions": 625560,
+    "tqqq_1m_complete_sessions": 625560
+  },
+  "output_sha256": {
+    "balance_pair_attribution.csv": "fa7f509c2d178a25c577d4a1cab361682b8a47a3ee23766ac94c7d7e56c5cf0b",
+    "cost_attribution.csv": "e7489d9a9d4dc0a8dce1b99e36f601d301a22caf4ebbf6ab36cc373723744c19",
+    "execution_alignment.csv": "4c9af3f0eaf53d396bad09625af2bca2fb50076cdaa63e616dd21672bc592ca6",
+    "exit_attribution.csv": "dbdd7fb3a174f411b50e7066a02635f5aaf76897703ea6e13cb439719d474b38",
+    "fvg_entry_timing.csv": "11732e8165d88a3b74bc5f396c6a310f27f4e9566ed055a0906206cadcde06d8",
+    "high_vol_11_12_trade_details.csv": "1e29d15cf7da48a497c28118540865b7767d8a765a6e876a8c7ff5a40f425f0e",
+    "instrument_attribution.csv": "01eb0a81cfedf7853daee3dfc29cce204347faebbe205e92277ee0b809d4ceaa",
+    "report.md": "b854c04db0e63326320c98d75ae2d66ed83dd7e7d2df1c20f99862cbd44e8ce8",
+    "stratum_summary.csv": "d579b465e4fbce50f89ef4a96caf3b4d9b0670fe02f4ffb594bfb7476827c692"
+  },
+  "paired_delta_zero_tolerance_r": 1e-09,
+  "prior_isolated_stratum_reference_counts": {
+    "trend:train": 415,
+    "trend:validation": 100,
+    "trend_fvg:train": 58,
+    "trend_fvg:validation": 14,
+    "trend_fvg_balance:train": 33,
+    "trend_fvg_balance:validation": 11
+  },
+  "scope": "Train and Validation only",
+  "source_commit": "242cd647fcd9552786d96c5fe865ebc534279501",
+  "source_trade_rows_before_reconciliation": 3651,
+  "strategy_constraints": {
+    "bearish_execution_instrument": "US.SQQQ",
+    "bullish_execution_instrument": "US.TQQQ",
+    "pivot_left_bars": 2,
+    "pivot_right_bars": 2,
+    "signal_instrument": "US.QQQ",
+    "strategies": [
+      "trend",
+      "trend_fvg",
+      "trend_fvg_balance"
+    ]
+  },
+  "trade_rows_after_stale_reconciliation": 3645,
+  "train_session_date_range": [
+    "2018-11-27",
+    "2023-09-14"
+  ],
+  "validation_session_date_range": [
+    "2023-09-15",
+    "2025-04-24"
+  ]
+}

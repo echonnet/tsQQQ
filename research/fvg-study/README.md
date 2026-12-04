@@ -1,5 +1,7 @@
 # FVG Full Mitigation and Trend Timing Study
 
+Start with the [handoff](PROJECT_HANDOFF.md), [protocol](RESEARCH_PROTOCOL.md), [decisions](RESEARCH_DECISIONS.md) and [operating rules](../../AGENTS.md).
+
 ## Provenance and split
 
 Baseline commit: 30498e654bbdc2705355f81ab4f92332c0ba4884.
