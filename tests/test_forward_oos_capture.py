@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import fcntl
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import pandas as pd
 
@@ -55,15 +57,80 @@ class ForwardOOSCaptureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             forward.validate_date_range("2026-12-03", "2026-12-05", today=date(2026, 12, 4))
 
-    def test_partition_writer_refuses_to_overwrite_existing_file(self):
-        with tempfile.TemporaryDirectory() as temp:
+    def test_partition_publisher_never_overwrites_a_concurrent_destination(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(forward, "ROOT", Path(temp)):
             target = Path(temp) / "2026-12-03.parquet"
-            frame = pd.DataFrame({"time_key": ["2026-12-03 09:31:00"], "close": [100.0]})
-            digest = forward.write_immutable_partition(frame, target)
-            self.assertEqual(len(digest), 64)
-            with self.assertRaises(FileExistsError):
-                forward.write_immutable_partition(frame, target)
-            self.assertEqual(forward.sha256_file(target), digest)
+            frame = pd.DataFrame({"close": [100.0]})
+            pending = forward.stage_partition(frame, target, {})
+            publish = Path.hardlink_to
+
+            def compete(destination, staged):
+                destination.write_bytes(b"other writer")
+                publish(destination, staged)
+
+            with patch.object(Path, "hardlink_to", compete), self.assertRaises(FileExistsError):
+                forward.finish_pending_partition(target, pending)
+            self.assertEqual(target.read_bytes(), b"other writer")
+            with self.assertRaisesRegex(RuntimeError, "hash mismatch"):
+                forward.finish_pending_partition(target, pending)
+
+    def test_capture_recovers_interruption_before_and_after_partition_publication(self):
+        day = date(2026, 12, 3)
+        day_text = day.isoformat()
+        first_symbol = forward.SYMBOLS[0]
+        frame = self._full_session_frame()
+        audit = forward.validate_session_frame(frame, day)
+        finish = forward.finish_pending_partition
+
+        for published in (False, True):
+            with self.subTest(published=published), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                protocol = root / "protocol.json"
+                protocol.write_text("{}")
+
+                def interrupted(target, pending):
+                    if published:
+                        finish(target, pending)
+                    raise KeyboardInterrupt
+
+                with (
+                    patch.multiple(
+                        forward,
+                        ROOT=root,
+                        RAW_ROOT=root / "raw",
+                        FORWARD_ROOT=root,
+                        MANIFEST_PATH=root / "manifest.json",
+                        PROTOCOL_PATH=protocol,
+                    ),
+                    patch.object(forward, "quota_snapshot", return_value={}),
+                    patch.object(forward, "fetch_symbol_day", return_value=(audit, frame)) as fetch,
+                ):
+                    with patch.object(forward, "finish_pending_partition", interrupted):
+                        with self.assertRaises(KeyboardInterrupt):
+                            forward.capture(None, day, day)
+
+                    manifest = forward.load_manifest(forward.sha256_file(protocol))
+                    record = manifest["sessions"][day_text]["symbols"][first_symbol]
+                    self.assertEqual(record["status"], "pending")
+                    fetch.reset_mock()
+                    self.assertEqual(forward.capture(None, day, day), 0)
+                    self.assertEqual([call.args[1] for call in fetch.call_args_list], forward.SYMBOLS[1:])
+                    manifest = forward.load_manifest(forward.sha256_file(protocol))
+                    session = manifest["sessions"][day_text]
+                    self.assertEqual(session["status"], "complete")
+                    self.assertEqual(session["symbols"][first_symbol]["sha256"], record["sha256"])
+                    forward.verify_existing_partition(first_symbol, day_text, session["symbols"][first_symbol])
+
+    def test_second_capture_stops_before_connecting(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            connect = Mock()
+            with (root / ".capture.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with patch.multiple(forward, FORWARD_ROOT=root, connect=connect):
+                    with self.assertRaisesRegex(RuntimeError, "already running"):
+                        forward.main(["--start-date", "2026-12-03", "--end-date", "2026-12-03"])
+            connect.assert_not_called()
 
     def _full_session_frame(self):
         times = forward.expected_session_times("2026-12-03")

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 import sys
 import time
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -131,22 +133,52 @@ def target_path(symbol: str, session_date: str) -> Path:
     return RAW_ROOT / symbol / f"{session_date}.parquet"
 
 
-def write_immutable_partition(frame: pd.DataFrame, target: Path) -> str:
+def staging_path(target: Path) -> Path:
+    return target.with_name(f".{target.name}.pending")
+
+
+def sync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def stage_partition(frame: pd.DataFrame, target: Path, audit: dict) -> dict:
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         raise FileExistsError(f"Refusing to overwrite Forward OOS partition: {target}")
-    temporary = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-    if temporary.exists():
-        raise FileExistsError(f"Temporary output already exists: {temporary}")
-    try:
-        frame.to_parquet(temporary, index=False, compression="zstd")
-        if target.exists():
-            raise FileExistsError(f"Forward OOS partition appeared during write: {target}")
-        temporary.replace(target)
-    finally:
-        if temporary.exists():
-            temporary.unlink()
-    return sha256_file(target)
+    staged = staging_path(target)
+    # Only the capture lock holder can stage. The caller has checked for a
+    # pending manifest record before discarding any unpublished scratch file.
+    staged.unlink(missing_ok=True)
+    with staged.open("xb") as handle:
+        frame.to_parquet(handle, index=False, compression="zstd")
+        handle.flush()
+        os.fsync(handle.fileno())
+    sync_directory(target.parent)
+    return {
+        **audit,
+        "status": "pending",
+        "path": str(target.relative_to(ROOT)),
+        "sha256": sha256_file(staged),
+    }
+
+
+def finish_pending_partition(target: Path, record: dict) -> dict:
+    staged = staging_path(target)
+    if record.get("path") != str(target.relative_to(ROOT)):
+        raise RuntimeError(f"Pending Forward OOS partition path mismatch: {target}")
+    candidate = target if target.exists() else staged
+    if not candidate.is_file() or sha256_file(candidate) != record.get("sha256"):
+        raise RuntimeError(f"Pending Forward OOS partition missing or hash mismatch: {candidate}")
+    if candidate == staged:
+        # A hard link publishes atomically and never replaces an existing file.
+        target.hardlink_to(staged)
+    staged.unlink(missing_ok=True)
+    sync_directory(target.parent)
+    return {**record, "status": "complete"}
 
 
 def load_manifest(protocol_sha: str) -> dict:
@@ -174,8 +206,12 @@ def write_manifest(manifest: dict) -> None:
     FORWARD_ROOT.mkdir(parents=True, exist_ok=True)
     manifest["updated_at_utc"] = pd.Timestamp.now(tz="UTC").isoformat()
     temporary = MANIFEST_PATH.with_name(f".{MANIFEST_PATH.name}.{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    with temporary.open("w") as handle:
+        handle.write(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
     temporary.replace(MANIFEST_PATH)
+    sync_directory(FORWARD_ROOT)
 
 
 def verify_existing_partition(symbol: str, session_date: str, record: dict) -> None:
@@ -223,7 +259,7 @@ def quota_snapshot(context) -> dict:
     }
 
 
-def fetch_symbol_day(context, symbol: str, session_date: str) -> dict:
+def fetch_symbol_day(context, symbol: str, session_date: str) -> tuple[dict, pd.DataFrame | None]:
     from futu import AuType, KLType, RET_OK
 
     start_time = f"{session_date} 09:30:00"
@@ -238,24 +274,15 @@ def fetch_symbol_day(context, symbol: str, session_date: str) -> dict:
         extended_time=False,
     )
     if ret != RET_OK:
-        return {"status": "error", "error": str(frame)}
+        return {"status": "error", "error": str(frame)}, None
     if page_key is not None:
-        return {"status": "error", "error": "Unexpected pagination key with max_count=None."}
+        return {"status": "error", "error": "Unexpected pagination key with max_count=None."}, None
     if frame is None or frame.empty:
-        return {"status": "no_data", "rows": 0}
+        return {"status": "no_data", "rows": 0}, None
     audit = validate_session_frame(frame, session_date)
     if audit["status"] != "complete":
-        return audit
-    normalized = normalize_frame(frame)
-
-    target = target_path(symbol, session_date)
-    digest = write_immutable_partition(normalized, target)
-    return {
-        **audit,
-        "status": "complete",
-        "path": str(target.relative_to(ROOT)),
-        "sha256": digest,
-    }
+        return audit, None
+    return audit, normalize_frame(frame)
 
 
 def parse_args(argv=None):
@@ -268,98 +295,112 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
+def capture(context, start: date, end: date) -> int:
+    quota_before = quota_snapshot(context)
+    protocol_sha = sha256_file(PROTOCOL_PATH)
+    manifest = load_manifest(protocol_sha)
+    session_results = []
+
+    current = start
+    while current <= end:
+        session_date = current.isoformat()
+        expected = expected_session_times(current)
+        if expected.empty:
+            manifest["sessions"][session_date] = {
+                "status": "market_closed",
+                "expected_rows": 0,
+                "symbols": {},
+            }
+            write_manifest(manifest)
+            session_results.append({"session_date": session_date, "status": "market_closed"})
+            current += timedelta(days=1)
+            continue
+
+        existing_session = manifest["sessions"].get(session_date, {})
+        symbol_records = dict(existing_session.get("symbols", {}))
+        if existing_session.get("status") == "complete":
+            for symbol in SYMBOLS:
+                verify_existing_partition(symbol, session_date, symbol_records.get(symbol, {}))
+            session_results.append({"session_date": session_date, "status": "already_complete"})
+            current += timedelta(days=1)
+            continue
+
+        session = {"status": "incomplete", "expected_rows": int(len(expected)), "symbols": symbol_records}
+        manifest["sessions"][session_date] = session
+        for symbol in SYMBOLS:
+            target = target_path(symbol, session_date)
+            previous = symbol_records.get(symbol)
+            if previous and previous.get("status") == "pending":
+                symbol_records[symbol] = finish_pending_partition(target, previous)
+                continue
+            if target.exists():
+                if previous is None:
+                    raise RuntimeError(f"Existing Forward OOS file has no manifest record: {target}")
+                verify_existing_partition(symbol, session_date, previous)
+                continue
+            if previous and previous.get("status") == "complete":
+                raise RuntimeError(f"Manifest says complete but partition is missing: {target}")
+            try:
+                audit, frame = fetch_symbol_day(context, symbol, session_date)
+            except Exception as exc:
+                symbol_records[symbol] = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+                continue
+            if frame is None:
+                symbol_records[symbol] = audit
+                continue
+            pending = stage_partition(frame, target, audit)
+            symbol_records[symbol] = pending
+            write_manifest(manifest)
+            symbol_records[symbol] = finish_pending_partition(target, pending)
+
+        status = "complete" if all(
+            symbol_records.get(symbol, {}).get("status") == "complete" for symbol in SYMBOLS
+        ) else "incomplete"
+        session["status"] = status
+        write_manifest(manifest)
+        session_results.append({"session_date": session_date, "status": status})
+        current += timedelta(days=1)
+
+    quota_after = quota_snapshot(context)
+    manifest["last_run"] = {
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "quota_before": quota_before,
+        "quota_after": quota_after,
+        "sessions": session_results,
+    }
+    write_manifest(manifest)
+    print(json.dumps({
+        "event": "forward_oos_capture",
+        "protocol_sha256": protocol_sha,
+        "quota_before": quota_before,
+        "quota_after": quota_after,
+        "sessions": session_results,
+        "manifest": str(MANIFEST_PATH.relative_to(ROOT)),
+    }, indent=2))
+    return 0 if all(item["status"] in {"complete", "already_complete", "market_closed"} for item in session_results) else 2
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     if args.quota_only:
         if args.start_date or args.end_date:
             raise ValueError("--quota-only cannot be combined with date arguments.")
-    else:
-        if not args.start_date or not args.end_date:
-            raise ValueError("Both --start-date and --end-date are required.")
-        start, end = validate_date_range(args.start_date, args.end_date)
+        with closing(connect()) as context:
+            print(json.dumps({"event": "quota_snapshot", "quota": quota_snapshot(context)}, indent=2))
+        return 0
+    if not args.start_date or not args.end_date:
+        raise ValueError("Both --start-date and --end-date are required.")
+    start, end = validate_date_range(args.start_date, args.end_date)
 
-    context = connect()
-    try:
-        quota_before = quota_snapshot(context)
-        if args.quota_only:
-            print(json.dumps({"event": "quota_snapshot", "quota": quota_before}, indent=2))
-            return 0
-
-        protocol_sha = sha256_file(PROTOCOL_PATH)
-        manifest = load_manifest(protocol_sha)
-        session_results = []
-
-        current = start
-        while current <= end:
-            session_date = current.isoformat()
-            expected = expected_session_times(current)
-            if expected.empty:
-                manifest["sessions"][session_date] = {
-                    "status": "market_closed",
-                    "expected_rows": 0,
-                    "symbols": {},
-                }
-                write_manifest(manifest)
-                session_results.append({"session_date": session_date, "status": "market_closed"})
-                current += timedelta(days=1)
-                continue
-
-            existing_session = manifest["sessions"].get(session_date, {})
-            symbol_records = dict(existing_session.get("symbols", {}))
-            if existing_session.get("status") == "complete":
-                for symbol in SYMBOLS:
-                    verify_existing_partition(symbol, session_date, symbol_records.get(symbol, {}))
-                session_results.append({"session_date": session_date, "status": "already_complete"})
-                current += timedelta(days=1)
-                continue
-
-            for symbol in SYMBOLS:
-                target = target_path(symbol, session_date)
-                previous = symbol_records.get(symbol)
-                if target.exists():
-                    if previous is None:
-                        raise RuntimeError(f"Existing Forward OOS file has no manifest record: {target}")
-                    verify_existing_partition(symbol, session_date, previous)
-                    continue
-                if previous and previous.get("status") == "complete":
-                    raise RuntimeError(f"Manifest says complete but partition is missing: {target}")
-                try:
-                    symbol_records[symbol] = fetch_symbol_day(context, symbol, session_date)
-                except Exception as exc:
-                    symbol_records[symbol] = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
-
-            status = "complete" if all(
-                symbol_records.get(symbol, {}).get("status") == "complete" for symbol in SYMBOLS
-            ) else "incomplete"
-            manifest["sessions"][session_date] = {
-                "status": status,
-                "expected_rows": int(len(expected)),
-                "symbols": symbol_records,
-            }
-            write_manifest(manifest)
-            session_results.append({"session_date": session_date, "status": status})
-            current += timedelta(days=1)
-
-        quota_after = quota_snapshot(context)
-        manifest["last_run"] = {
-            "start_date": start.isoformat(),
-            "end_date": end.isoformat(),
-            "quota_before": quota_before,
-            "quota_after": quota_after,
-            "sessions": session_results,
-        }
-        write_manifest(manifest)
-        print(json.dumps({
-            "event": "forward_oos_capture",
-            "protocol_sha256": protocol_sha,
-            "quota_before": quota_before,
-            "quota_after": quota_after,
-            "sessions": session_results,
-            "manifest": str(MANIFEST_PATH.relative_to(ROOT)),
-        }, indent=2))
-        return 0 if all(item["status"] in {"complete", "already_complete", "market_closed"} for item in session_results) else 2
-    finally:
-        context.close()
+    FORWARD_ROOT.mkdir(parents=True, exist_ok=True)
+    with (FORWARD_ROOT / ".capture.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("A Forward OOS capture is already running.") from exc
+        with closing(connect()) as context:
+            return capture(context, start, end)
 
 
 if __name__ == "__main__":
